@@ -49,6 +49,22 @@ meetlite/
 
 ## Getting Started
 
+## Deploying the client to Netlify
+
+Use these Netlify build settings:
+
+| Setting | Value |
+|---|---|
+| Branch | `main` |
+| Base directory | `client` |
+| Build command | `npm run build` |
+| Publish directory | `dist` |
+| Functions directory | Leave empty |
+
+The repository includes [netlify.toml](./netlify.toml) and a SPA fallback redirect. In Netlify environment variables, set `VITE_SIGNALING_URL` to the public HTTPS URL of the separately deployed Node/Socket.IO server, plus `VITE_GOOGLE_CLIENT_ID`, `VITE_STUN_URL`, and production TURN variables if used. Do not upload `client/.env` to Netlify; use the dashboard variables instead.
+
+Deploy the `server/` directory separately with start command `npm start`. Set `CLIENT_ORIGIN` to the exact Netlify site URL, `GOOGLE_CLIENT_ID` to the same OAuth client ID, and `HTTPS=false` because the hosting provider terminates HTTPS. The browser must connect to the signaling server over `https://`/`wss://`.
+
 ### Requirements
 - Node.js 18+
 - A modern browser (Chrome, Edge, Firefox, Safari)
