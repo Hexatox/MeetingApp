@@ -439,10 +439,10 @@ export function createMeetingServer(config = {}) {
   return { app, httpServer: server, httpsServer: httpsEnabled ? server : null, io, store, close };
 }
 
-// Vercel's Express runtime requires a default-exported Express application.
+// Export the HTTP server so Vercel can preserve the Socket.IO upgrade handler.
 // Keep the normal listener below for local/server deployments.
 const vercelServer = isDirectExecution ? null : createMeetingServer({ https: false });
-export default vercelServer?.app;
+export default vercelServer?.httpServer;
 
 if (isDirectExecution) {
   const port = Number(process.env.PORT ?? 3001);
