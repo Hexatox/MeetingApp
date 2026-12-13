@@ -108,7 +108,7 @@ export function Home() {
           <span className="brand-icon" aria-hidden="true">
             <VideoIcon size={18} />
           </span>
-          <span>MeetLite</span>
+          <span>Loomis</span>
         </div>
         <div className="nav-clock" aria-label="Current time">
           {clock}

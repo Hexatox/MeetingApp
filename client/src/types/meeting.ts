@@ -44,3 +44,11 @@ export interface ScreenShareAck {
   ok: boolean;
   error?: string;
 }
+
+export interface ChatMessage {
+  id: string;
+  userId: string;
+  name: string;
+  text: string;
+  sentAt: number;
+}

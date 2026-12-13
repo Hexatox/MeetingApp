@@ -7,6 +7,7 @@ import {
   MonitorUp,
   PhoneOff,
   Users,
+  MessageCircle,
   Video,
   VideoOff,
 } from 'lucide-react';
@@ -25,6 +26,8 @@ interface ControlBarProps {
   onToggleVideo: () => void;
   onToggleScreenShare: () => void;
   onToggleParticipants: () => void;
+  showChat: boolean;
+  onToggleChat: () => void;
   onCopyLink: () => void;
   onLeave: () => void;
 }
@@ -43,6 +46,8 @@ export function ControlBar({
   onToggleVideo,
   onToggleScreenShare,
   onToggleParticipants,
+  showChat,
+  onToggleChat,
   onCopyLink,
   onLeave,
 }: ControlBarProps) {
@@ -60,6 +65,18 @@ export function ControlBar({
         >
           {copied ? <Check size={14} /> : <Copy size={14} />}
           <span>{copied ? 'Copied' : 'Copy'}</span>
+        </button>
+
+        <button
+          type="button"
+          className={`ctrl-btn ${showChat ? 'active' : ''}`}
+          onClick={onToggleChat}
+          aria-pressed={showChat}
+          aria-label="Toggle meeting chat"
+          title="Meeting chat"
+        >
+          <MessageCircle size={20} />
+          <span>Chat</span>
         </button>
       </div>
 

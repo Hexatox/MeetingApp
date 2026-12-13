@@ -6,6 +6,7 @@ import type {
   Participant,
   RemotePeerState,
   ScreenShareAck,
+  ChatMessage,
 } from '../types/meeting';
 
 interface PeerRecord {
@@ -57,6 +58,7 @@ export function usePeers({
   const [isHost, setIsHost] = useState(false);
   const [admissionMode, setAdmissionModeState] = useState<'manual' | 'auto'>('auto');
   const [joinRequests, setJoinRequests] = useState<Participant[]>([]);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
 
   const socketRef = useRef<Socket | null>(null);
   const selfIdRef = useRef<string | null>(null);
@@ -341,6 +343,7 @@ export function usePeers({
     socket.on('admitted', () => { onAdmittedRef.current?.(); setConnectionStatus('connected'); });
     socket.on('admission-mode-changed', ({ mode }: { mode: 'manual' | 'auto' }) => setAdmissionModeState(mode));
     socket.on('admission-denied', () => onRoomErrorRef.current('The host did not admit you to this meeting.', 'ADMISSION_DENIED'));
+    socket.on('chat-message', (message: ChatMessage) => setChatMessages((current) => [...current.slice(-199), message]));
 
     socket.io.on('reconnect_attempt', () => {
       if (!disposed) setConnectionStatus('reconnecting');
@@ -672,8 +675,15 @@ export function usePeers({
       closePeerRecord(peerId);
     }
     participantsRef.current.clear();
+      setChatMessages([]);
     setPeers([]);
   }, [closePeerRecord]);
+
+  const sendChatMessage = useCallback((text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed || trimmed.length > 500) return;
+    socketRef.current?.emit('chat-message', { text: trimmed });
+  }, []);
 
   return {
     selfId,
@@ -692,5 +702,7 @@ export function usePeers({
     joinRequests,
     setAdmissionMode,
     admitParticipant,
+    chatMessages,
+    sendChatMessage,
   };
 }

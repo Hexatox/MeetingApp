@@ -360,6 +360,21 @@ export function createMeetingServer(config = {}) {
       });
     });
 
+    socket.on('chat-message', (payload) => {
+      const code = socket.data.roomCode;
+      const room = code ? store.getRoom(code) : null;
+      const participant = room?.participants.get(socket.id);
+      const text = typeof payload?.text === 'string' ? payload.text.trim().slice(0, 500) : '';
+      if (!room || !participant || !text) return;
+      io.to(code).emit('chat-message', {
+        id: `${socket.id}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        userId: socket.id,
+        name: participant.name,
+        text,
+        sentAt: Date.now(),
+      });
+    });
+
     socket.on('screen-share-start', (payload, ack) => {
       const code = socket.data.roomCode;
       if (!code) {
@@ -428,6 +443,6 @@ if (isDirectExecution) {
   const port = Number(process.env.PORT ?? 3001);
   const { httpServer, httpsServer } = createMeetingServer();
   httpServer.listen(port, () => {
-    console.log(`MeetLite signaling server listening on ${httpsServer ? 'https' : 'http'}://localhost:${port}`);
+    console.log(`Loomis signaling server listening on ${httpsServer ? 'https' : 'http'}://localhost:${port}`);
   });
 }

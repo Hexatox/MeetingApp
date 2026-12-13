@@ -12,8 +12,8 @@ const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
 let initializedClientId: string | null = null;
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<GoogleUser | null>(() => { try { return JSON.parse(localStorage.getItem('meetlite_google_user') ?? 'null') as GoogleUser | null; } catch { return null; } });
-  const [credential, setCredential] = useState<string | null>(() => sessionStorage.getItem('meetlite_google_credential'));
+  const [user, setUser] = useState<GoogleUser | null>(() => { try { return JSON.parse(localStorage.getItem('loomis_google_user') ?? 'null') as GoogleUser | null; } catch { return null; } });
+  const [credential, setCredential] = useState<string | null>(() => sessionStorage.getItem('loomis_google_credential'));
   const [isReady, setIsReady] = useState(!clientId);
   const signInRequested = useRef(false);
 
@@ -27,7 +27,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           callback: ({ credential: token }) => {
             const claims = JSON.parse(atob(token.split('.')[1])) as { sub: string; name?: string; email: string; picture?: string };
             const next = { id: claims.sub, name: claims.name ?? claims.email, email: claims.email, picture: claims.picture };
-            setUser(next); setCredential(token); localStorage.setItem('meetlite_google_user', JSON.stringify(next)); sessionStorage.setItem('meetlite_google_credential', token);
+            setUser(next); setCredential(token); localStorage.setItem('loomis_google_user', JSON.stringify(next)); sessionStorage.setItem('loomis_google_credential', token);
           },
         });
         initializedClientId = clientId;
@@ -60,7 +60,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     element.replaceChildren();
     window.google.accounts.id.renderButton(element, { theme: 'outline', size: 'large', text: 'signin_with', shape: 'pill', width: 220 });
   }, [isReady]);
-  const signOut = useCallback(() => { setUser(null); setCredential(null); localStorage.removeItem('meetlite_google_user'); sessionStorage.removeItem('meetlite_google_credential'); }, []);
+  const signOut = useCallback(() => { setUser(null); setCredential(null); localStorage.removeItem('loomis_google_user'); sessionStorage.removeItem('loomis_google_credential'); }, []);
   const value = useMemo(() => ({ user, credential, isReady, signIn, renderSignInButton, signOut }), [credential, isReady, renderSignInButton, signIn, signOut, user]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

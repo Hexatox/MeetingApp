@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Check, Copy, MonitorUp, VideoIcon, X } from 'lucide-react';
+import { Check, Copy, LayoutGrid, MonitorUp, Settings2, VideoIcon, X } from 'lucide-react';
+import type { BackgroundMode } from '../hooks/useBackgroundProcessor';
+import { useBackgroundProcessor } from '../hooks/useBackgroundProcessor';
+import { BackgroundSettings } from '../components/BackgroundSettings';
+import { VirtualRoom } from '../components/VirtualRoom';
+import { ChatPanel } from '../components/ChatPanel';
 import { ControlBar } from '../components/ControlBar';
 import { ParticipantsPanel } from '../components/ParticipantsPanel';
 import { VideoTile } from '../components/VideoTile';
@@ -41,12 +46,19 @@ function ActiveRoom({ roomCode, userName, onExit, googleCredential, userId }: Ac
   } = useMediaContext();
 
   const [showParticipants, setShowParticipants] = useState(false);
+  const [showChat, setShowChat] = useState(false);
   const [copied, setCopied] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [fatalError, setFatalError] = useState<string | null>(null);
   const [inviteDismissed, setInviteDismissed] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [waiting, setWaiting] = useState(false);
+  const [virtualRoom, setVirtualRoom] = useState(false);
+  const [showBackgroundSettings, setShowBackgroundSettings] = useState(false);
+  const [backgroundEnabled, setBackgroundEnabled] = useState(false);
+  const [backgroundMode, setBackgroundMode] = useState<BackgroundMode>('original');
+  const [customBackground, setCustomBackground] = useState<string | null>(null);
+  const [virtualLayout, setVirtualLayout] = useState<'boardroom' | 'u-shape'>('boardroom');
 
   const toastTimerRef = useRef<number | null>(null);
   const presentationVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -91,6 +103,8 @@ function ActiveRoom({ roomCode, userName, onExit, googleCredential, userId }: Ac
     joinRequests,
     setAdmissionMode,
     admitParticipant,
+    chatMessages,
+    sendChatMessage,
   } = usePeers({
     roomCode,
     userName,
@@ -106,6 +120,26 @@ function ActiveRoom({ roomCode, userName, onExit, googleCredential, userId }: Ac
     onWaiting: () => setWaiting(true),
     onAdmitted: () => setWaiting(false),
   });
+
+  const backgroundProcessor = useBackgroundProcessor({
+    stream: localStream,
+    enabled: backgroundEnabled,
+    mode: backgroundMode,
+    customBackground,
+  });
+
+  useEffect(() => {
+    if (!videoEnabled) {
+      void syncVideoTrack(null, false);
+      return;
+    }
+    const rawTrack = localStream?.getVideoTracks().find((track) => track.readyState === 'live') ?? null;
+    void syncVideoTrack(backgroundProcessor.processedTrack ?? rawTrack, true);
+  }, [backgroundProcessor.processedTrack, localStream, syncVideoTrack, videoEnabled]);
+
+  useEffect(() => {
+    if (backgroundProcessor.error) showToast('AI background processing is unavailable; using your original camera.');
+  }, [backgroundProcessor.error, showToast]);
 
   const {
     isSupported: canScreenShare,
@@ -242,6 +276,7 @@ function ActiveRoom({ roomCode, userName, onExit, googleCredential, userId }: Ac
 
   const totalTiles = Math.min(allParticipants.length, MAX_PARTICIPANTS);
   const isPresenting = Boolean(activePresentationStream);
+  const virtualLocalStream = backgroundProcessor.processedStream ?? localStream;
 
   const renderTiles = (compact: boolean) => (
     <>
@@ -278,7 +313,7 @@ function ActiveRoom({ roomCode, userName, onExit, googleCredential, userId }: Ac
             <span className="brand-icon" style={{ width: 28, height: 28 }} aria-hidden="true">
               <VideoIcon size={15} />
             </span>
-            <span>MeetLite</span>
+            <span>Loomis</span>
           </div>
 
           <div className="room-badge">
@@ -300,7 +335,11 @@ function ActiveRoom({ roomCode, userName, onExit, googleCredential, userId }: Ac
             {connectionStatus === 'connecting' ? 'Connecting…' : 'Reconnecting…'}
           </div>
         )}
-        {isHost && <label className="admission-control">Admission <select value={admissionMode} onChange={(event) => setAdmissionMode(event.target.value as 'manual' | 'auto')}><option value="auto">Auto-accept</option><option value="manual">Ask to join</option></select></label>}
+        <div className="room-header-actions">
+          {isHost && <label className="admission-control">Admission <select value={admissionMode} onChange={(event) => setAdmissionMode(event.target.value as 'manual' | 'auto')}><option value="auto">Auto-accept</option><option value="manual">Ask to join</option></select></label>}
+          <button type="button" className={`room-mode-btn ${virtualRoom ? 'active' : ''}`} onClick={() => setVirtualRoom((value) => !value)}><LayoutGrid size={15} /> {virtualRoom ? 'Standard room' : 'Virtual room'}</button>
+          {virtualRoom && <button type="button" className={`room-mode-btn ${showBackgroundSettings ? 'active' : ''}`} onClick={() => setShowBackgroundSettings((value) => !value)}><Settings2 size={15} /> Background</button>}
+        </div>
       </header>
 
       {toast && (
@@ -353,6 +392,7 @@ function ActiveRoom({ roomCode, userName, onExit, googleCredential, userId }: Ac
           </aside>
         )}
 
+        {showBackgroundSettings && virtualRoom && <BackgroundSettings enabled={backgroundEnabled} mode={backgroundMode} customBackground={customBackground} previewStream={backgroundProcessor.processedStream ?? localStream} onEnabledChange={setBackgroundEnabled} onModeChange={setBackgroundMode} onCustomBackground={setCustomBackground} onClose={() => setShowBackgroundSettings(false)} />}
         <div className="stage-container">
           {isPresenting ? (
             <div className="presentation-layout">
@@ -383,6 +423,11 @@ function ActiveRoom({ roomCode, userName, onExit, googleCredential, userId }: Ac
                 {renderTiles(true)}
               </div>
             </div>
+          ) : virtualRoom ? (
+            <div className="virtual-stage">
+              <div className="virtual-stage-toolbar"><div><strong>Shared room</strong><span>Participants are arranged around the table automatically</span></div><label>Layout <select value={virtualLayout} onChange={(event) => setVirtualLayout(event.target.value as 'boardroom' | 'u-shape')}><option value="boardroom">Boardroom</option><option value="u-shape">U-shape</option></select></label></div>
+              <VirtualRoom people={[{ id: selfId ?? 'local', name: userName, stream: virtualLocalStream, audioEnabled, videoEnabled, isLocal: true }, ...peers.map((peer) => ({ id: peer.id, name: peer.name, stream: peer.stream, audioEnabled: peer.audioEnabled, videoEnabled: peer.videoEnabled, connectionState: peer.connectionState }))]} speakingIds={speakingIds} layout={virtualLayout} />
+            </div>
           ) : (
             <div className="video-grid" data-count={totalTiles}>
               {renderTiles(false)}
@@ -398,6 +443,14 @@ function ActiveRoom({ roomCode, userName, onExit, googleCredential, userId }: Ac
             copied={copied}
             onCopyLink={() => void handleCopyLink()}
             onClose={() => setShowParticipants(false)}
+          />
+        )}
+        {showChat && (
+          <ChatPanel
+            messages={chatMessages}
+            currentUserId={selfId}
+            onSend={sendChatMessage}
+            onClose={() => setShowChat(false)}
           />
         )}
       </main>
@@ -416,6 +469,8 @@ function ActiveRoom({ roomCode, userName, onExit, googleCredential, userId }: Ac
         onToggleVideo={() => void handleToggleVideo()}
         onToggleScreenShare={() => void startScreenShare()}
         onToggleParticipants={() => setShowParticipants((prev) => !prev)}
+        showChat={showChat}
+        onToggleChat={() => setShowChat((prev) => !prev)}
         onCopyLink={() => void handleCopyLink()}
         onLeave={() => void handleLeave()}
       />

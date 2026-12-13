@@ -26,7 +26,7 @@ export function PreJoin({ roomCode, onJoin }: PreJoinProps) {
     stopAllTracks,
   } = useMediaContext();
 
-  const [name, setName] = useState(() => sessionStorage.getItem('meetlite_name') ?? '');
+  const [name, setName] = useState(() => sessionStorage.getItem('loomis_name') ?? '');
   const [nameError, setNameError] = useState<string | null>(null);
   const [roomStatus, setRoomStatus] = useState<'loading' | 'ready' | 'not_found' | 'full' | 'error'>('loading');
   const [roomErrorText, setRoomErrorText] = useState<string>('');
@@ -101,7 +101,7 @@ export function PreJoin({ roomCode, onJoin }: PreJoinProps) {
       setNameError('Please enter your name (1 to 30 characters).');
       return;
     }
-    sessionStorage.setItem('meetlite_name', trimmed);
+    sessionStorage.setItem('loomis_name', trimmed);
     onJoin(trimmed);
   };
 
@@ -113,7 +113,7 @@ export function PreJoin({ roomCode, onJoin }: PreJoinProps) {
             <span className="brand-icon" aria-hidden="true">
               <VideoIcon size={18} />
             </span>
-            <span>MeetLite</span>
+            <span>Loomis</span>
           </Link>
         </header>
         <div className="error-card">
@@ -134,7 +134,7 @@ export function PreJoin({ roomCode, onJoin }: PreJoinProps) {
             <span className="brand-icon" aria-hidden="true">
               <VideoIcon size={18} />
             </span>
-            <span>MeetLite</span>
+            <span>Loomis</span>
           </Link>
         </header>
         <div className="error-card" role="alert">
@@ -161,7 +161,7 @@ export function PreJoin({ roomCode, onJoin }: PreJoinProps) {
           <span className="brand-icon" aria-hidden="true">
             <VideoIcon size={18} />
           </span>
-          <span>MeetLite</span>
+          <span>Loomis</span>
         </Link>
       </header>
 

@@ -1,5 +1,5 @@
 {
-  "name": "meetlite-client",
+  "name": "loomis-client",
   "private": true,
   "version": "1.0.0",
   "type": "module",
@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@mediapipe/selfie_segmentation": "^0.1.1675465747",
     "livekit-client": "^2.26.3",
     "lucide-react": "^0.475.0",
     "react": "^19.0.0",

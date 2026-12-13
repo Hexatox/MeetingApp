@@ -1,7 +1,7 @@
 {
-  "name": "meetlite-server",
+  "name": "loomis-server",
   "version": "1.0.0",
-  "description": "Signaling server for MeetLite WebRTC video meetings",
+  "description": "Signaling server for Loomis WebRTC video meetings",
   "type": "module",
   "main": "index.js",
   "scripts": {

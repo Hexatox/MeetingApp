@@ -1,4 +1,10 @@
-# MeetLite: Web Video Meeting App
+# Loomis: Web Video Meeting App
+
+The client keeps the existing page layout and interaction flow while using a Loomis visual layer based on Untitled UI conventions: neutral gray surfaces, indigo actions, compact bordered controls, soft shadows, and responsive side panels. The repository does not depend on a private Untitled UI component package.
+
+## Meeting chat
+
+Meeting chat is available from the in-call control bar. Messages are sent through the existing Socket.IO room connection, broadcast to every participant in that room, displayed with sender and time, and limited to 500 characters. Chat does not share or alter WebRTC negotiation.
 
 A Google Meet-style web app for video meetings, built with WebRTC. Create a room, share the link, and talk by video and audio, with mic/camera controls and screen sharing.
 
@@ -137,3 +143,21 @@ Camera and mic only work on `localhost` or HTTPS. To test with a phone or anothe
 ## License
 
 Academic project.
+# Level 2 virtual conference room
+
+The meeting room now includes an optional Virtual Room layout. It uses the existing peer layer and replaces only the outgoing camera video track with a local canvas capture when AI background processing is enabled.
+
+## Background processing
+
+- `client/src/hooks/useBackgroundProcessor.ts` runs MediaPipe Selfie Segmentation locally and composites the person over blur, preset, or uploaded backgrounds.
+- The output canvas is captured as a `MediaStreamTrack` and passed through `usePeers.syncVideoTrack`; signaling, audio, screen sharing, and remote stream handling remain unchanged.
+- If the model cannot initialize, the app falls back to the original camera track and shows a room toast.
+- Inference is throttled to approximately 20 FPS to reduce CPU/GPU pressure.
+
+## Virtual room controls
+
+Inside a meeting, select **Virtual room**, then **Background** to choose original, blur, office, conference room, virtual environment, or a custom image. The scene offers Boardroom and U-shape participant layouts and recomputes participant positions as people join or leave.
+
+## Local testing
+
+Run `npm run dev` from `client` over HTTPS (the existing Vite configuration uses the local certificate when available). Camera access and MediaPipe model loading require a secure context and network access to the jsDelivr model assets. Validate with 3–5 browser tabs/devices; the current server room limit is six participants.
