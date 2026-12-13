@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -6,10 +7,20 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import cors from 'cors';
 import express from 'express';
 import { Server } from 'socket.io';
+import { AccessToken } from 'livekit-server-sdk';
 import { createRoomStore, MAX_PARTICIPANTS } from './rooms.js';
+import https from 'node:https';
+
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+const isDirectExecution =
+  process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+
+function resolveConfiguredPath(value, fallback) {
+  return path.resolve(process.cwd(), value ?? fallback);
+}
 
 /**
  * Parse allowed origins from environment configuration.
@@ -28,7 +39,7 @@ function parseAllowedOrigins(rawOrigin) {
 
 /**
  * Create the Express + Socket.IO signaling server.
- * @param {{ clientOrigin?: string, maxParticipants?: number, idleTtlMs?: number }} [config]
+ * @param {{ clientOrigin?: string, maxParticipants?: number, idleTtlMs?: number, googleClientId?: string }} [config]
  */
 export function createMeetingServer(config = {}) {
   const allowedOrigins = parseAllowedOrigins(
@@ -38,6 +49,23 @@ export function createMeetingServer(config = {}) {
     maxParticipants: config.maxParticipants ?? MAX_PARTICIPANTS,
     idleTtlMs: config.idleTtlMs,
   });
+  const googleClientId = config.googleClientId ?? process.env.GOOGLE_CLIENT_ID ?? '';
+  const livekitApiKey = process.env.LIVEKIT_API_KEY ?? '';
+  const livekitApiSecret = process.env.LIVEKIT_API_SECRET ?? '';
+
+  async function verifyGoogleCredential(credential) {
+    if (!googleClientId) return null;
+    if (typeof credential !== 'string' || !credential) return null;
+    try {
+      const response = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`);
+      if (!response.ok) return null;
+      const profile = await response.json();
+      if (profile.aud !== googleClientId || !profile.sub || !profile.email) return null;
+      return { id: profile.sub, email: profile.email, name: profile.name || profile.email, picture: profile.picture || null };
+    } catch {
+      return null;
+    }
+  }
 
   const app = express();
   app.use(cors({ origin: allowedOrigins }));
@@ -47,12 +75,23 @@ export function createMeetingServer(config = {}) {
     res.json({ status: 'ok', activeRooms: store.rooms.size });
   });
 
-  app.post('/api/rooms', (_req, res) => {
-    const room = store.createRoom();
-    res.status(201).json({
-      code: room.code,
-      maxParticipants: store.maxParticipants,
-    });
+  app.post('/api/rooms', async (req, res) => {
+    try {
+      if (googleClientId && !(await verifyGoogleCredential(req.body?.googleCredential))) {
+        res.status(401).json({ error: 'Sign in with Google before creating a meeting.' });
+        return;
+      }
+      const room = store.createRoom();
+      if (req.body?.admissionMode === 'auto') room.admissionMode = 'auto';
+      res.status(201).json({
+        code: room.code,
+        maxParticipants: store.maxParticipants,
+        admissionMode: room.admissionMode,
+      });
+    } catch (error) {
+      console.error('Failed to create meeting room:', error);
+      res.status(500).json({ error: 'Unable to create a meeting right now.' });
+    }
   });
 
   app.get('/api/rooms/:code', (req, res) => {
@@ -64,6 +103,17 @@ export function createMeetingServer(config = {}) {
       return;
     }
     res.json(summary);
+  });
+
+  app.post('/api/livekit/token', async (req, res) => {
+    const room = store.getRoom(req.body?.roomCode);
+    const profile = await verifyGoogleCredential(req.body?.googleCredential);
+    if (!room || (googleClientId && !profile)) { res.status(401).json({ error: 'Valid Google sign-in and meeting are required.' }); return; }
+    if (!livekitApiKey || !livekitApiSecret || !process.env.LIVEKIT_URL) { res.status(503).json({ error: 'LiveKit SFU is not configured on the server.' }); return; }
+    const identity = profile?.id ?? String(req.body?.userId || `guest-${crypto.randomUUID()}`);
+    const token = new AccessToken(livekitApiKey, livekitApiSecret, { identity, name: profile?.name ?? req.body?.name ?? identity });
+    token.addGrant({ roomJoin: true, room: room.code, canPublish: true, canSubscribe: true });
+    res.json({ token: await token.toJwt(), url: process.env.LIVEKIT_URL, transport: 'sfu' });
   });
 
   const clientDistPath = path.resolve(__dirname, '../client/dist');
@@ -82,8 +132,21 @@ export function createMeetingServer(config = {}) {
     });
   }
 
-  const httpServer = http.createServer(app);
-  const io = new Server(httpServer, {
+  const certificatePath = resolveConfiguredPath(
+    process.env.HTTPS_CERT_FILE,
+    '../localhost+2.pem'
+  );
+  const keyPath = resolveConfiguredPath(
+    process.env.HTTPS_KEY_FILE,
+    '../localhost+2-key.pem'
+  );
+  const httpsEnabled =
+    config.https ??
+    (isDirectExecution && process.env.HTTPS !== 'false' && fs.existsSync(certificatePath) && fs.existsSync(keyPath));
+  const server = httpsEnabled
+    ? https.createServer({ cert: fs.readFileSync(certificatePath), key: fs.readFileSync(keyPath) }, app)
+    : http.createServer(app);
+  const io = new Server(server, {
     cors: {
       origin: allowedOrigins,
       methods: ['GET', 'POST'],
@@ -106,7 +169,8 @@ export function createMeetingServer(config = {}) {
     if (!room) return;
 
     const removed = room.participants.delete(socket.id);
-    if (!removed) return;
+    const wasWaiting = room.waiting.delete(socket.id);
+    if (!removed && !wasWaiting) return;
 
     if (room.presenterId === socket.id) {
       room.presenterId = null;
@@ -116,6 +180,7 @@ export function createMeetingServer(config = {}) {
 
     room.lastActiveAt = Date.now();
     io.to(code).emit('user-left', { userId: socket.id });
+    if (room.hostSocketId === socket.id) room.hostSocketId = null;
   }
 
   function relayToPeer(socket, eventName, payload) {
@@ -162,7 +227,18 @@ export function createMeetingServer(config = {}) {
         removeSocketFromRoom(socket);
       }
 
-      const isRejoining = room.participants.has(socket.id);
+      const authUser = payload?.googleCredential
+        ? verifyGoogleCredential(payload.googleCredential)
+        : Promise.resolve(payload?.userId ? { id: payload.userId, email: payload.email || '', name: rawName } : null);
+      authUser.then((verifiedUser) => {
+        if (googleClientId && !verifiedUser) {
+          ack?.({ ok: false, code: 'AUTH_REQUIRED', error: 'Sign in with Google before joining.' });
+          return;
+        }
+        const userId = verifiedUser?.id ?? `anonymous:${socket.id}`;
+        const isHost = room.hostUserId === userId || (!room.hostUserId && room.participants.size === 0 && room.waiting.size === 0);
+        if (!room.hostUserId && isHost) room.hostUserId = userId;
+        const isRejoining = room.participants.has(socket.id);
       if (!isRejoining && room.participants.size >= store.maxParticipants) {
         ack?.({
           ok: false,
@@ -172,9 +248,12 @@ export function createMeetingServer(config = {}) {
         return;
       }
 
-      const participant = {
+        const participant = {
         id: socket.id,
         name: rawName,
+          userId,
+          email: verifiedUser?.email ?? null,
+          isHost,
         audioEnabled: Boolean(payload?.audioEnabled),
         videoEnabled: Boolean(payload?.videoEnabled),
       };
@@ -183,8 +262,23 @@ export function createMeetingServer(config = {}) {
         (user) => user.id !== socket.id
       );
 
-      room.participants.set(socket.id, participant);
+        const shouldWait = !isHost && room.admissionMode === 'manual';
+        if (shouldWait) {
+          room.waiting.set(socket.id, { ...participant, requestedAt: Date.now() });
+          socket.data.waiting = true;
+          socket.data.userId = userId;
+          socket.data.roomCode = room.code;
+          socket.join(room.code);
+          io.to(room.hostSocketId).emit('join-request', { user: participant });
+          socket.emit('waiting-room', { message: 'Ask the host to let you in.' });
+          ack?.({ ok: true, waiting: true, selfId: socket.id, isHost: false, admissionMode: room.admissionMode });
+          return;
+        }
+        room.participants.set(socket.id, participant);
+        if (isHost) room.hostSocketId = socket.id;
       room.lastActiveAt = Date.now();
+        socket.data.userId = userId;
+        socket.data.waiting = false;
       socket.data.roomCode = room.code;
       socket.join(room.code);
 
@@ -203,7 +297,41 @@ export function createMeetingServer(config = {}) {
         presenterId: room.presenterId,
         presenterStreamId: room.presenterStreamId,
         maxParticipants: store.maxParticipants,
+          waiting: false,
+          isHost,
+          admissionMode: room.admissionMode,
       });
+      }).catch(() => ack?.({ ok: false, code: 'AUTH_REQUIRED', error: 'Unable to validate Google sign-in.' }));
+    });
+
+    socket.on('set-admission-mode', ({ mode }, ack) => {
+      const room = store.getRoom(socket.data.roomCode);
+      if (!room || room.hostSocketId !== socket.id || !['manual', 'auto'].includes(mode)) {
+        ack?.({ ok: false, error: 'Only the host can change admission settings.' });
+        return;
+      }
+      room.admissionMode = mode;
+      io.to(room.code).emit('admission-mode-changed', { mode });
+      ack?.({ ok: true, mode });
+    });
+
+    socket.on('admit-participant', ({ userId, admit }, ack) => {
+      const room = store.getRoom(socket.data.roomCode);
+      if (!room || room.hostSocketId !== socket.id) { ack?.({ ok: false, error: 'Only the host can admit participants.' }); return; }
+      const waiting = room.waiting.get(userId);
+      if (!waiting) { ack?.({ ok: false, error: 'Waiting participant not found.' }); return; }
+      room.waiting.delete(userId);
+      const target = io.sockets.sockets.get(userId);
+      if (!admit) { target?.emit('admission-denied'); target?.leave(room.code); ack?.({ ok: true }); return; }
+      if (room.participants.size >= store.maxParticipants) { ack?.({ ok: false, error: 'Room is full.' }); return; }
+      room.participants.set(userId, waiting);
+      if (target) {
+        target.data.waiting = false;
+        target.emit('room-users', { users: Array.from(room.participants.values()).filter((p) => p.id !== userId), presenterId: room.presenterId, presenterStreamId: room.presenterStreamId });
+        target.emit('admitted', { user: waiting });
+      }
+      io.to(room.code).emit('user-joined', { user: waiting });
+      ack?.({ ok: true });
     });
 
     socket.on('offer', (payload) => relayToPeer(socket, 'offer', payload));
@@ -288,21 +416,18 @@ export function createMeetingServer(config = {}) {
     clearInterval(cleanupInterval);
     return new Promise((resolve) => {
       io.close(() => {
-        httpServer.close(() => resolve());
+        server.close(() => resolve());
       });
     });
   }
 
-  return { app, httpServer, io, store, close };
+  return { app, httpServer: server, httpsServer: httpsEnabled ? server : null, io, store, close };
 }
-
-const isDirectExecution =
-  process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 
 if (isDirectExecution) {
   const port = Number(process.env.PORT ?? 3001);
-  const { httpServer } = createMeetingServer();
+  const { httpServer, httpsServer } = createMeetingServer();
   httpServer.listen(port, () => {
-    console.log(`MeetLite signaling server listening on http://localhost:${port}`);
+    console.log(`MeetLite signaling server listening on ${httpsServer ? 'https' : 'http'}://localhost:${port}`);
   });
 }

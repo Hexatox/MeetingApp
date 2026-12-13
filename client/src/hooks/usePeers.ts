@@ -30,6 +30,10 @@ interface UsePeersOptions {
   videoEnabled: boolean;
   onRoomError: (error: string, code?: string) => void;
   onNotice: (message: string) => void;
+  googleCredential?: string | null;
+  userId?: string;
+  onWaiting?: () => void;
+  onAdmitted?: () => void;
 }
 
 export function usePeers({
@@ -40,12 +44,19 @@ export function usePeers({
   videoEnabled,
   onRoomError,
   onNotice,
+  googleCredential,
+  userId,
+  onWaiting,
+  onAdmitted,
 }: UsePeersOptions) {
   const [selfId, setSelfId] = useState<string | null>(null);
   const [peers, setPeers] = useState<RemotePeerState[]>([]);
   const [presenterId, setPresenterId] = useState<string | null>(null);
   const [presenterStreamId, setPresenterStreamId] = useState<string | null>(null);
   const [connectionStatus, setConnectionStatus] = useState<'connecting' | 'connected' | 'reconnecting'>('connecting');
+  const [isHost, setIsHost] = useState(false);
+  const [admissionMode, setAdmissionModeState] = useState<'manual' | 'auto'>('auto');
+  const [joinRequests, setJoinRequests] = useState<Participant[]>([]);
 
   const socketRef = useRef<Socket | null>(null);
   const selfIdRef = useRef<string | null>(null);
@@ -59,12 +70,16 @@ export function usePeers({
   const presenterStreamIdRef = useRef<string | null>(null);
   const onRoomErrorRef = useRef(onRoomError);
   const onNoticeRef = useRef(onNotice);
+  const onWaitingRef = useRef(onWaiting);
+  const onAdmittedRef = useRef(onAdmitted);
 
   localStreamRef.current = localStream;
   audioEnabledRef.current = audioEnabled;
   videoEnabledRef.current = videoEnabled;
   onRoomErrorRef.current = onRoomError;
   onNoticeRef.current = onNotice;
+  onWaitingRef.current = onWaiting;
+  onAdmittedRef.current = onAdmitted;
 
   const syncPeersState = useCallback(() => {
     const list: RemotePeerState[] = [];
@@ -289,6 +304,8 @@ export function usePeers({
           name: userName,
           audioEnabled: audioEnabledRef.current,
           videoEnabled: videoEnabledRef.current,
+          googleCredential,
+          userId,
         },
         (ack: JoinAck) => {
           if (disposed) return;
@@ -299,6 +316,9 @@ export function usePeers({
             );
             return;
           }
+          if (ack.waiting) { onWaitingRef.current?.(); return; }
+          setIsHost(Boolean(ack.isHost));
+          setAdmissionModeState(ack.admissionMode ?? 'auto');
           setConnectionStatus('connected');
           selfIdRef.current = ack.selfId ?? socket.id ?? null;
           setSelfId(selfIdRef.current);
@@ -315,6 +335,12 @@ export function usePeers({
       if (disposed) return;
       joinCurrentRoom();
     });
+
+    socket.on('waiting-room', () => onWaitingRef.current?.());
+    socket.on('join-request', ({ user }: { user: Participant }) => setJoinRequests((current) => [...current.filter((item) => item.id !== user.id), user]));
+    socket.on('admitted', () => { onAdmittedRef.current?.(); setConnectionStatus('connected'); });
+    socket.on('admission-mode-changed', ({ mode }: { mode: 'manual' | 'auto' }) => setAdmissionModeState(mode));
+    socket.on('admission-denied', () => onRoomErrorRef.current('The host did not admit you to this meeting.', 'ADMISSION_DENIED'));
 
     socket.io.on('reconnect_attempt', () => {
       if (!disposed) setConnectionStatus('reconnecting');
@@ -535,13 +561,20 @@ export function usePeers({
       }
       participantsRef.current.clear();
     };
-  }, [closePeerRecord, getOrCreatePeer, isPoliteWith, roomCode, syncPeersState, userName]);
+  }, [closePeerRecord, getOrCreatePeer, googleCredential, isPoliteWith, roomCode, syncPeersState, userId, userName]);
 
   const emitMediaState = useCallback((nextAudio: boolean, nextVideo: boolean) => {
     socketRef.current?.emit('media-state', {
       audioEnabled: nextAudio,
       videoEnabled: nextVideo,
     });
+  }, []);
+
+  const setAdmissionMode = useCallback((mode: 'manual' | 'auto') => {
+    socketRef.current?.emit('set-admission-mode', { mode }, (ack: { ok: boolean; error?: string }) => { if (!ack?.ok) onNoticeRef.current(ack?.error ?? 'Could not update admission mode.'); });
+  }, []);
+  const admitParticipant = useCallback((id: string, admit: boolean) => {
+    socketRef.current?.emit('admit-participant', { userId: id, admit }, (ack: { ok: boolean; error?: string }) => { if (ack?.ok) setJoinRequests((current) => current.filter((item) => item.id !== id)); else onNoticeRef.current(ack?.error ?? 'Could not update waiting room.'); });
   }, []);
 
   const syncAudioTrack = useCallback(async (track: MediaStreamTrack | null, enabled: boolean) => {
@@ -654,5 +687,10 @@ export function usePeers({
     stopShareSignal,
     leaveRoom,
     notify: onNoticeRef.current,
+    isHost,
+    admissionMode,
+    joinRequests,
+    setAdmissionMode,
+    admitParticipant,
   };
 }

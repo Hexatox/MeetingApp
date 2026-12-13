@@ -10,6 +10,7 @@ import { usePeers } from '../hooks/usePeers';
 import { useScreenShare } from '../hooks/useScreenShare';
 import { buildMeetingUrl, normalizeRoomCode } from '../lib/roomCode';
 import { PreJoin } from './PreJoin';
+import { useAuth } from '../context/AuthContext';
 
 const MAX_PARTICIPANTS = 6;
 
@@ -25,9 +26,11 @@ interface ActiveRoomProps {
   roomCode: string;
   userName: string;
   onExit: () => void;
+  googleCredential: string | null;
+  userId?: string;
 }
 
-function ActiveRoom({ roomCode, userName, onExit }: ActiveRoomProps) {
+function ActiveRoom({ roomCode, userName, onExit, googleCredential, userId }: ActiveRoomProps) {
   const {
     localStream,
     audioEnabled,
@@ -43,6 +46,7 @@ function ActiveRoom({ roomCode, userName, onExit }: ActiveRoomProps) {
   const [fatalError, setFatalError] = useState<string | null>(null);
   const [inviteDismissed, setInviteDismissed] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [waiting, setWaiting] = useState(false);
 
   const toastTimerRef = useRef<number | null>(null);
   const presentationVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -82,6 +86,11 @@ function ActiveRoom({ roomCode, userName, onExit }: ActiveRoomProps) {
     startShareSignal,
     stopShareSignal,
     leaveRoom,
+    isHost,
+    admissionMode,
+    joinRequests,
+    setAdmissionMode,
+    admitParticipant,
   } = usePeers({
     roomCode,
     userName,
@@ -92,6 +101,10 @@ function ActiveRoom({ roomCode, userName, onExit }: ActiveRoomProps) {
       setFatalError(error);
     },
     onNotice: showToast,
+    googleCredential,
+    userId,
+    onWaiting: () => setWaiting(true),
+    onAdmitted: () => setWaiting(false),
   });
 
   const {
@@ -287,6 +300,7 @@ function ActiveRoom({ roomCode, userName, onExit }: ActiveRoomProps) {
             {connectionStatus === 'connecting' ? 'Connecting…' : 'Reconnecting…'}
           </div>
         )}
+        {isHost && <label className="admission-control">Admission <select value={admissionMode} onChange={(event) => setAdmissionMode(event.target.value as 'manual' | 'auto')}><option value="auto">Auto-accept</option><option value="manual">Ask to join</option></select></label>}
       </header>
 
       {toast && (
@@ -295,7 +309,22 @@ function ActiveRoom({ roomCode, userName, onExit }: ActiveRoomProps) {
         </div>
       )}
 
-      <main className="room-workspace">
+      {waiting && (
+        <div className="waiting-room-card" role="status">
+          <h2>Ask to join</h2>
+          <p>The host has been notified. You’ll enter when they let you in.</p>
+          <button type="button" className="btn btn-ghost" onClick={onExit}>Leave waiting room</button>
+        </div>
+      )}
+
+      {isHost && joinRequests.length > 0 && (
+        <aside className="join-requests-card" aria-label="Join requests">
+          <strong>Waiting to join ({joinRequests.length})</strong>
+          {joinRequests.map((request) => <div className="join-request-row" key={request.id}><span>{request.name}</span><span><button type="button" className="btn btn-primary" onClick={() => admitParticipant(request.id, true)}>Admit</button><button type="button" className="btn btn-ghost" onClick={() => admitParticipant(request.id, false)}>Deny</button></span></div>)}
+        </aside>
+      )}
+
+      <main className="room-workspace" aria-hidden={waiting}>
         {peers.length === 0 && !inviteDismissed && (
           <aside className="invite-card" aria-label="Share meeting info">
             <div className="invite-card-header">
@@ -399,6 +428,7 @@ export function Room() {
   const navigate = useNavigate();
   const normalizedCode = normalizeRoomCode(code);
   const [joinedName, setJoinedName] = useState<string | null>(null);
+  const { user, credential } = useAuth();
 
   useEffect(() => {
     setJoinedName(null);
@@ -412,6 +442,8 @@ export function Room() {
     <ActiveRoom
       roomCode={normalizedCode}
       userName={joinedName}
+      googleCredential={credential}
+      userId={user?.id}
       onExit={() => navigate('/')}
     />
   );

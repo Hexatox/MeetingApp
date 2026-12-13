@@ -1,10 +1,11 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Keyboard, ShieldCheck, Users, Video, VideoIcon } from 'lucide-react';
 import { useMediaContext } from '../context/MediaContext';
 import { getSignalingBaseUrl } from '../lib/iceConfig';
 import { normalizeRoomCode, ROOM_CODE_REGEX } from '../lib/roomCode';
 import type { RoomSummary } from '../types/meeting';
+import { useAuth } from '../context/AuthContext';
 
 function formatHeaderClock(date: Date): string {
   const time = date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -15,6 +16,8 @@ function formatHeaderClock(date: Date): string {
 export function Home() {
   const navigate = useNavigate();
   const { stopAllTracks } = useMediaContext();
+  const { user, credential, signIn, renderSignInButton, signOut, isReady } = useAuth();
+  const signInButtonRef = useRef<HTMLDivElement>(null);
   const [joinInput, setJoinInput] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isCreating, setIsCreating] = useState(false);
@@ -32,17 +35,23 @@ export function Home() {
     stopAllTracks();
   }, [stopAllTracks]);
 
+  useEffect(() => {
+    if (!user && isReady && signInButtonRef.current) {
+      renderSignInButton(signInButtonRef.current);
+    }
+  }, [isReady, renderSignInButton, user]);
+
   const apiBase = getSignalingBaseUrl();
 
   const handleNewMeeting = async () => {
     setError(null);
+    if (!user || !credential) { signIn(); return; }
     setIsCreating(true);
     try {
-      const response = await fetch(`${apiBase}/api/rooms`, {
-        method: 'POST',
-      });
+      const response = await fetch(`${apiBase}/api/rooms`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admissionMode: 'auto', googleCredential: credential }) });
       if (!response.ok) {
-        throw new Error('Could not create a meeting right now.');
+        const details = (await response.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(details?.error ?? 'Could not create a meeting right now.');
       }
       const data = (await response.json()) as { code: string };
       navigate(`/room/${data.code}`);
@@ -69,6 +78,7 @@ export function Home() {
 
     setIsChecking(true);
     try {
+      if (!user || !credential) { signIn(); return; }
       const response = await fetch(`${apiBase}/api/rooms/${code}`);
       if (response.status === 404) {
         setError('Meeting not found. Check the code and try again.');
@@ -103,6 +113,7 @@ export function Home() {
         <div className="nav-clock" aria-label="Current time">
           {clock}
         </div>
+        {user ? <button type="button" className="btn btn-ghost auth-button" onClick={signOut}>{user.name} · Sign out</button> : <div ref={signInButtonRef} className="auth-button" aria-label="Sign in with Google" />}
       </header>
 
       <main className="home-main">
@@ -110,7 +121,7 @@ export function Home() {
           <h1>Video calls and meetings for everyone</h1>
           <p>
             Start a meeting in one click, share your link or room code, and connect
-            over live peer-to-peer video, audio, and screen sharing right in your browser.
+            over live encrypted video, audio, and screen sharing with host-controlled access.
           </p>
 
           <div className="home-actions">
@@ -157,7 +168,7 @@ export function Home() {
 
           <div className="home-trust-row">
             <span>
-              <ShieldCheck size={15} /> Encrypted peer-to-peer media
+              <ShieldCheck size={15} /> Encrypted server-routed media
             </span>
             <span>
               <Users size={15} /> Up to 6 participants
@@ -181,7 +192,7 @@ export function Home() {
             </div>
           </div>
           <div className="preview-mockup-caption">
-            Get a shareable link you can send to up to 6 participants — no accounts required.
+            Sign in with Google, then share a link. The host controls who enters the meeting.
           </div>
         </aside>
       </main>

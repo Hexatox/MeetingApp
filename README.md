@@ -13,6 +13,9 @@ A Google Meet-style web app for video meetings, built with WebRTC. Create a room
 - Screen, window, or tab sharing
 - Participants list
 - Responsive, Meet-like interface
+- Google sign-in before creating or joining a meeting
+- Host-controlled admission: auto-accept or waiting room
+- LiveKit SFU token endpoint for server-routed media
 
 ## Tech Stack
 
@@ -50,19 +53,22 @@ meetlite/
 # Server
 cd server
 npm install
-npm run dev          # http://localhost:3001
+npm run dev          # https://localhost:3001 (uses the local certificate if present)
 
 # Client (new terminal)
 cd client
 npm install
-npm run dev          # http://localhost:5173
+npm run dev          # https://localhost:5173 (uses the local certificate if present)
 ```
 
 ### Environment variables
 
 `client/.env`
 ```
-VITE_SIGNALING_URL=http://localhost:3001
+HTTPS=true
+HTTPS_CERT_FILE=../localhost+2.pem
+HTTPS_KEY_FILE=../localhost+2-key.pem
+VITE_SIGNALING_URL=
 VITE_STUN_URL=stun:stun.l.google.com:19302
 VITE_TURN_URL=
 VITE_TURN_USER=
@@ -72,8 +78,20 @@ VITE_TURN_PASS=
 `server/.env`
 ```
 PORT=3001
-CLIENT_ORIGIN=http://localhost:5173
+HTTPS=true
+HTTPS_CERT_FILE=../localhost+2.pem
+HTTPS_KEY_FILE=../localhost+2-key.pem
+CLIENT_ORIGIN=https://localhost:5173
+GOOGLE_CLIENT_ID=your-google-oauth-web-client-id.apps.googleusercontent.com
+LIVEKIT_URL=wss://your-project.livekit.cloud
+LIVEKIT_API_KEY=your-livekit-api-key
+LIVEKIT_API_SECRET=your-livekit-api-secret
 ```
+
+Create a Google OAuth Web application client and add the client origin to its
+authorized JavaScript origins. Configure LiveKit Cloud (or a self-hosted LiveKit
+server). The server issues LiveKit tokens through `POST /api/livekit/token`; keep
+the LiveKit API secret server-side.
 
 ## Testing on two devices
 

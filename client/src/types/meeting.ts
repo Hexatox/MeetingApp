@@ -3,6 +3,8 @@ export interface Participant {
   name: string;
   audioEnabled: boolean;
   videoEnabled: boolean;
+  userId?: string;
+  isHost?: boolean;
 }
 
 export interface RemotePeerState extends Participant {
@@ -25,7 +27,10 @@ export interface JoinAck {
   presenterId?: string | null;
   presenterStreamId?: string | null;
   maxParticipants?: number;
-  code?: 'INVALID_NAME' | 'ROOM_NOT_FOUND' | 'ROOM_FULL';
+  waiting?: boolean;
+  isHost?: boolean;
+  admissionMode?: 'manual' | 'auto';
+  code?: 'INVALID_NAME' | 'ROOM_NOT_FOUND' | 'ROOM_FULL' | 'AUTH_REQUIRED';
   error?: string;
 }
 

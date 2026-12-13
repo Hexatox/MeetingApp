@@ -67,7 +67,10 @@ export function createRoomStore(options = {}) {
       lastActiveAt: now,
       presenterId: null,
       presenterStreamId: null,
+      admissionMode: 'auto',
+      hostUserId: null,
       participants: new Map(),
+      waiting: new Map(),
     };
     rooms.set(code, room);
     return room;
@@ -93,6 +96,8 @@ export function createRoomStore(options = {}) {
       count,
       maxParticipants,
       isFull: count >= maxParticipants,
+      admissionMode: room.admissionMode,
+      waitingCount: room.waiting.size,
     };
   }
 
