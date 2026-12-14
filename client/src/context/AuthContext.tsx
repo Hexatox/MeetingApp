@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { env } from '../lib/env';
 
 interface GoogleUser { id: string; name: string; email: string; picture?: string; }
 interface GoogleCredentialResponse { credential: string; }
@@ -8,7 +9,7 @@ declare global { interface Window { google?: { accounts: { id: GoogleIdApi } }; 
 
 interface AuthContextValue { user: GoogleUser | null; credential: string | null; isReady: boolean; signIn: () => void; renderSignInButton: (element: HTMLElement) => void; signOut: () => void; }
 const AuthContext = createContext<AuthContextValue | null>(null);
-const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
+const clientId = env.googleClientId || undefined;
 let initializedClientId: string | null = null;
 
 export function AuthProvider({ children }: { children: ReactNode }) {

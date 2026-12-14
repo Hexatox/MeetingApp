@@ -110,6 +110,11 @@ export function Home() {
           </span>
           <span>Loomis</span>
         </div>
+        <nav className="home-nav-links" aria-label="Main navigation">
+          <a href="#how-it-works">How it works</a>
+          <a href="#security">Security</a>
+          <a href="#features">Features</a>
+        </nav>
         <div className="nav-clock" aria-label="Current time">
           {clock}
         </div>
@@ -118,7 +123,8 @@ export function Home() {
 
       <main className="home-main">
         <section className="home-hero">
-          <h1>Video calls and meetings for everyone</h1>
+          <div className="eyebrow home-eyebrow"><span className="eyebrow-dot" /> SIMPLE, SECURE VIDEO MEETINGS</div>
+          <h1>Video calls that feel <span className="headline-accent">human</span></h1>
           <p>
             Start a meeting in one click, share your link or room code, and connect
             over live encrypted video, audio, and screen sharing with host-controlled access.
@@ -196,6 +202,22 @@ export function Home() {
           </div>
         </aside>
       </main>
+      <section className="home-feature-band" id="features">
+        <div className="feature-band-copy" id="how-it-works">
+          <span className="eyebrow">BUILT FOR FOCUS</span>
+          <h2>Everything you need to make space for a great conversation.</h2>
+          <p>From the first invite to the final goodbye, Loomis keeps your meeting simple, clear, and in your control.</p>
+        </div>
+        <div className="feature-items" id="security">
+          <div><ShieldCheck size={20} /><strong>Private by default</strong><span>Host-controlled access and encrypted media.</span></div>
+          <div><Users size={20} /><strong>Small rooms, better work</strong><span>Bring up to six people into one focused space.</span></div>
+          <div><Video size={20} /><strong>Ready in one click</strong><span>Camera, audio, and screen sharing without friction.</span></div>
+        </div>
+      </section>
+      <footer className="home-cta-band">
+        <div><span className="eyebrow">MAKE ROOM FOR BETTER WORK</span><h2>Meet clearly. Move forward.</h2></div>
+        <button type="button" className="btn btn-primary" onClick={handleNewMeeting} disabled={isCreating}>Start a new meeting <Video size={17} /></button>
+      </footer>
     </div>
   );
 }

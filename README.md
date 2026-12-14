@@ -85,6 +85,13 @@ npm run dev          # https://localhost:5173 (uses the local certificate if pre
 
 ### Environment variables
 
+The server validates its environment at startup. `PORT` and `HTTPS` must have
+valid primitive values, `CLIENT_ORIGIN` must contain HTTP(S) origins, and the
+three LiveKit settings must be configured together. Google sign-in and LiveKit
+remain optional; leaving their values blank disables those integrations. Client
+`VITE_` values are validated when the app starts, and no server secret should
+ever be placed in a `VITE_` variable.
+
 `client/.env`
 ```
 HTTPS=true

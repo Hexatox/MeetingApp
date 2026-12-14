@@ -7,6 +7,7 @@ import { useMicLevel } from '../hooks/useMicLevel';
 import { getSignalingBaseUrl } from '../lib/iceConfig';
 import { ROOM_CODE_REGEX } from '../lib/roomCode';
 import type { RoomSummary } from '../types/meeting';
+import { useAuth } from '../context/AuthContext';
 
 interface PreJoinProps {
   roomCode: string;
@@ -14,6 +15,7 @@ interface PreJoinProps {
 }
 
 export function PreJoin({ roomCode, onJoin }: PreJoinProps) {
+  const { user } = useAuth();
   const {
     localStream,
     audioEnabled,
@@ -26,12 +28,17 @@ export function PreJoin({ roomCode, onJoin }: PreJoinProps) {
     stopAllTracks,
   } = useMediaContext();
 
-  const [name, setName] = useState(() => sessionStorage.getItem('loomis_name') ?? '');
+  const [name, setName] = useState(() => user?.name ?? sessionStorage.getItem('loomis_name') ?? '');
   const [nameError, setNameError] = useState<string | null>(null);
   const [roomStatus, setRoomStatus] = useState<'loading' | 'ready' | 'not_found' | 'full' | 'error'>('loading');
   const [roomErrorText, setRoomErrorText] = useState<string>('');
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const micLevel = useMicLevel(localStream, audioEnabled);
+  const isSignedIn = Boolean(user);
+
+  useEffect(() => {
+    if (user?.name) setName(user.name);
+  }, [user?.name]);
 
   useEffect(() => {
     let active = true;
@@ -254,21 +261,30 @@ export function PreJoin({ roomCode, onJoin }: PreJoinProps) {
           <form className="prejoin-form" onSubmit={handleSubmit}>
             <div>
               <label htmlFor="participant-name" className="field-label">
-                Your name (1–30 characters)
+                {isSignedIn ? 'Joining as' : 'Your name (1–30 characters)'}
               </label>
-              <input
-                id="participant-name"
-                type="text"
-                className="text-input"
-                placeholder="Enter your name"
-                maxLength={30}
-                value={name}
-                autoFocus
-                onChange={(e) => {
-                  setName(e.target.value);
-                  if (nameError) setNameError(null);
-                }}
-              />
+              {isSignedIn ? (
+                <div className="text-input" id="participant-name" aria-label={`Joining as ${name}`}>
+                  {name}
+                </div>
+              ) : (
+                <input
+                  id="participant-name"
+                  type="text"
+                  className="text-input"
+                  placeholder="Enter your name"
+                  maxLength={30}
+                  value={name}
+                  autoFocus
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    if (nameError) setNameError(null);
+                  }}
+                />
+              )}
+              {isSignedIn && user?.email && (
+                <small style={{ color: 'var(--text-secondary)' }}>{user.email}</small>
+              )}
               {nameError && (
                 <div className="form-error" role="alert">
                   {nameError}

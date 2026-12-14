@@ -1216,3 +1216,54 @@ body { background: var(--bg-app); color: var(--text-primary); }
 .chat-compose { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--border-subtle); } .chat-compose input { min-width: 0; flex: 1; border-radius: 8px; padding: 9px 10px; font-size: .8rem; outline: none; } .chat-compose input:focus { border-color: var(--accent-strong); box-shadow: 0 0 0 3px rgba(127,86,217,.12); }
 .chat-compose button { width: 36px; border: 0; border-radius: 8px; background: var(--accent-strong); color: white; display: grid; place-items: center; cursor: pointer; } .chat-compose button:disabled { opacity: .45; cursor: not-allowed; }
 @media (max-width: 900px) { .chat-panel { position: fixed; top: 58px; right: 12px; bottom: 82px; z-index: 32; box-shadow: var(--shadow-lg); } }
+
+/* Loomis landing page: Untitled UI structure with the DESIGN.MD palette. */
+body { background: var(--color-paper-white); }
+.home-page { min-height: 100%; background: var(--color-paper-white); color: var(--color-midnight-navy); overflow: hidden; }
+.top-nav { max-width: 1200px; width: 100%; margin: 0 auto; padding: 22px 28px; gap: 28px; }
+.brand-mark { color: var(--color-midnight-navy); font-weight: 700; letter-spacing: -.03em; }
+.brand-icon { width: 36px; height: 36px; border-radius: 12px; background: var(--color-signal-green); color: var(--color-midnight-navy); box-shadow: none; }
+.home-nav-links { display: flex; align-items: center; gap: 28px; margin-left: auto; }
+.home-nav-links a { color: var(--color-slate-navy); text-decoration: none; font-size: .88rem; }
+.home-nav-links a:hover { color: var(--color-midnight-navy); }
+.nav-clock { order: 3; color: var(--color-steel-blue-gray); font-size: .75rem; }
+.auth-button { order: 4; }
+.home-main { max-width: 1200px; padding: 72px 28px 112px; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 70px; align-items: center; }
+.home-eyebrow { margin-bottom: 18px; }
+.eyebrow { color: var(--color-steel-blue-gray); font-size: 11px; font-weight: 700; letter-spacing: .14em; line-height: 1.6; }
+.eyebrow-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--color-signal-green); display: inline-block; }
+.home-hero h1 { max-width: 570px; margin: 0 0 22px; font-size: clamp(3.2rem, 6vw, 4.8rem); line-height: 1.04; letter-spacing: -.055em; font-weight: 700; color: var(--color-midnight-navy); }
+.headline-accent { color: var(--color-signal-green); }
+.home-hero p { max-width: 490px; margin-bottom: 34px; color: var(--color-steel-blue-gray); font-size: 1.05rem; line-height: 1.65; }
+.home-actions { gap: 14px; }
+.btn { border-radius: var(--radius-pill); box-shadow: none; font-weight: 600; padding: 13px 22px; }
+.btn-primary { background: var(--color-signal-green); color: var(--color-midnight-navy); }
+.btn-primary:hover:not(:disabled) { background: #00bf4e; }
+.btn-ghost { color: var(--color-slate-navy); }
+.btn-ghost:hover:not(:disabled) { background: var(--color-frost-surface); }
+.join-form { max-width: 370px; }
+.text-input { border-color: var(--color-mist-blue); border-radius: 8px; box-shadow: none; padding: 13px 14px; }
+.text-input:focus { border-color: var(--color-signal-green); outline: 3px solid rgba(0,224,92,.16); }
+.home-trust-row { border-top-color: var(--color-mist-blue); color: var(--color-steel-blue-gray); }
+.home-trust-row svg { color: var(--color-signal-green); }
+.home-preview-card { position: relative; padding: 22px; border: 1px solid #e4eaf2; border-radius: 20px; background: var(--color-frost-surface); box-shadow: var(--shadow-xl); transform: rotate(1.5deg); }
+.home-preview-card::before { content: ''; position: absolute; width: 100px; height: 100px; right: -34px; top: -32px; border-radius: 28px; background: var(--color-signal-green); opacity: .9; z-index: -1; }
+.preview-mockup-grid { gap: 14px; padding: 14px; margin: 0; border-radius: 13px; background: var(--color-midnight-navy); }
+.preview-mockup-tile { aspect-ratio: 1.1; border: 1px solid rgba(255,255,255,.13); border-radius: 10px; background: #27334b; color: #fff; }
+.preview-mockup-avatar { box-shadow: 0 0 0 5px rgba(255,255,255,.12); }
+.preview-mockup-caption { padding: 18px 4px 2px; color: var(--color-steel-blue-gray); }
+.home-feature-band { display: grid; grid-template-columns: .85fr 1.15fr; gap: 80px; max-width: 1200px; margin: 0 auto; padding: 76px 28px; border-top: 1px solid #e6ebf2; }
+.feature-band-copy h2 { max-width: 480px; margin: 12px 0; font-size: clamp(1.8rem, 3vw, 2.4rem); line-height: 1.15; letter-spacing: -.035em; }
+.feature-band-copy p { max-width: 450px; margin: 0; color: var(--color-steel-blue-gray); line-height: 1.6; }
+.feature-items { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.feature-items > div { display: flex; flex-direction: column; gap: 10px; padding: 24px; background: var(--color-frost-surface); border-radius: 20px; }
+.feature-items svg { color: var(--color-midnight-navy); background: var(--color-signal-green); padding: 7px; width: 34px; height: 34px; border-radius: 10px; }
+.feature-items strong { font-size: .95rem; }
+.feature-items span { color: var(--color-steel-blue-gray); font-size: .82rem; line-height: 1.5; }
+.home-cta-band { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 30px; padding: 62px max(28px, calc((100% - 1144px) / 2)); background: var(--color-midnight-navy); color: white; overflow: hidden; }
+.home-cta-band::after { content: ''; position: absolute; width: 230px; height: 230px; right: -55px; bottom: -120px; border-radius: 50%; background: var(--color-signal-green); opacity: .9; }
+.home-cta-band h2 { position: relative; z-index: 1; margin: 7px 0 0; font-size: clamp(2rem, 4vw, 3rem); letter-spacing: -.04em; }
+.home-cta-band .eyebrow { color: #aeb9cc; }
+.home-cta-band .btn { position: relative; z-index: 1; }
+@media (max-width: 900px) { .home-nav-links { display: none; } .home-main { grid-template-columns: 1fr; padding-top: 48px; } .home-feature-band { grid-template-columns: 1fr; gap: 32px; } }
+@media (max-width: 600px) { .top-nav { padding: 18px; } .nav-clock { display: none; } .home-main { padding: 42px 18px 72px; } .home-hero h1 { font-size: 3.2rem; } .feature-items { grid-template-columns: 1fr; } .home-feature-band { padding: 56px 18px; } .home-cta-band { align-items: flex-start; flex-direction: column; padding: 48px 18px; } }

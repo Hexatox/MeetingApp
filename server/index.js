@@ -9,6 +9,7 @@ import express from 'express';
 import { Server } from 'socket.io';
 import { AccessToken } from 'livekit-server-sdk';
 import { createRoomStore, MAX_PARTICIPANTS } from './rooms.js';
+import { loadConfig } from './config.js';
 import https from 'node:https';
 
 
@@ -28,6 +29,7 @@ function resolveConfiguredPath(value, fallback) {
  * @returns {string[] | '*'}
  */
 function parseAllowedOrigins(rawOrigin) {
+  if (Array.isArray(rawOrigin)) return rawOrigin;
   if (!rawOrigin || rawOrigin.trim() === '*') {
     return '*';
   }
@@ -42,16 +44,15 @@ function parseAllowedOrigins(rawOrigin) {
  * @param {{ clientOrigin?: string, maxParticipants?: number, idleTtlMs?: number, googleClientId?: string }} [config]
  */
 export function createMeetingServer(config = {}) {
-  const allowedOrigins = parseAllowedOrigins(
-    config.clientOrigin ?? process.env.CLIENT_ORIGIN ?? 'http://localhost:5173'
-  );
+  const environment = loadConfig();
+  const allowedOrigins = parseAllowedOrigins(config.clientOrigin ?? environment.clientOrigin);
   const store = createRoomStore({
     maxParticipants: config.maxParticipants ?? MAX_PARTICIPANTS,
     idleTtlMs: config.idleTtlMs,
   });
-  const googleClientId = config.googleClientId ?? process.env.GOOGLE_CLIENT_ID ?? '';
-  const livekitApiKey = process.env.LIVEKIT_API_KEY ?? '';
-  const livekitApiSecret = process.env.LIVEKIT_API_SECRET ?? '';
+  const googleClientId = config.googleClientId ?? environment.googleClientId;
+  const livekitApiKey = environment.livekitApiKey;
+  const livekitApiSecret = environment.livekitApiSecret;
 
   async function verifyGoogleCredential(credential) {
     if (!googleClientId) return null;
@@ -109,11 +110,11 @@ export function createMeetingServer(config = {}) {
     const room = store.getRoom(req.body?.roomCode);
     const profile = await verifyGoogleCredential(req.body?.googleCredential);
     if (!room || (googleClientId && !profile)) { res.status(401).json({ error: 'Valid Google sign-in and meeting are required.' }); return; }
-    if (!livekitApiKey || !livekitApiSecret || !process.env.LIVEKIT_URL) { res.status(503).json({ error: 'LiveKit SFU is not configured on the server.' }); return; }
+    if (!livekitApiKey || !livekitApiSecret || !environment.livekitUrl) { res.status(503).json({ error: 'LiveKit SFU is not configured on the server.' }); return; }
     const identity = profile?.id ?? String(req.body?.userId || `guest-${crypto.randomUUID()}`);
     const token = new AccessToken(livekitApiKey, livekitApiSecret, { identity, name: profile?.name ?? req.body?.name ?? identity });
     token.addGrant({ roomJoin: true, room: room.code, canPublish: true, canSubscribe: true });
-    res.json({ token: await token.toJwt(), url: process.env.LIVEKIT_URL, transport: 'sfu' });
+    res.json({ token: await token.toJwt(), url: environment.livekitUrl, transport: 'sfu' });
   });
 
   const clientDistPath = path.resolve(__dirname, '../client/dist');
@@ -133,16 +134,16 @@ export function createMeetingServer(config = {}) {
   }
 
   const certificatePath = resolveConfiguredPath(
-    process.env.HTTPS_CERT_FILE,
+    config.httpsCertFile ?? environment.httpsCertFile,
     '../localhost+2.pem'
   );
   const keyPath = resolveConfiguredPath(
-    process.env.HTTPS_KEY_FILE,
+    config.httpsKeyFile ?? environment.httpsKeyFile,
     '../localhost+2-key.pem'
   );
   const httpsEnabled =
     config.https ??
-    (isDirectExecution && process.env.HTTPS !== 'false' && fs.existsSync(certificatePath) && fs.existsSync(keyPath));
+    (isDirectExecution && environment.https && fs.existsSync(certificatePath) && fs.existsSync(keyPath));
   const server = httpsEnabled
     ? https.createServer({ cert: fs.readFileSync(certificatePath), key: fs.readFileSync(keyPath) }, app)
     : http.createServer(app);
@@ -204,15 +205,6 @@ export function createMeetingServer(config = {}) {
       const code = typeof payload?.code === 'string' ? payload.code.trim().toLowerCase() : '';
       const rawName = typeof payload?.name === 'string' ? payload.name.trim() : '';
 
-      if (!rawName || rawName.length > 30) {
-        ack?.({
-          ok: false,
-          code: 'INVALID_NAME',
-          error: 'Please enter a name between 1 and 30 characters.',
-        });
-        return;
-      }
-
       const room = store.getRoom(code);
       if (!room) {
         ack?.({
@@ -235,6 +227,15 @@ export function createMeetingServer(config = {}) {
           ack?.({ ok: false, code: 'AUTH_REQUIRED', error: 'Sign in with Google before joining.' });
           return;
         }
+        const displayName = verifiedUser?.name?.trim() || rawName;
+        if (!displayName || displayName.length > 30) {
+          ack?.({
+            ok: false,
+            code: 'INVALID_NAME',
+            error: 'Please enter a name between 1 and 30 characters.',
+          });
+          return;
+        }
         const userId = verifiedUser?.id ?? `anonymous:${socket.id}`;
         const isHost = room.hostUserId === userId || (!room.hostUserId && room.participants.size === 0 && room.waiting.size === 0);
         if (!room.hostUserId && isHost) room.hostUserId = userId;
@@ -250,7 +251,7 @@ export function createMeetingServer(config = {}) {
 
         const participant = {
         id: socket.id,
-        name: rawName,
+        name: displayName,
           userId,
           email: verifiedUser?.email ?? null,
           isHost,
@@ -445,7 +446,7 @@ const vercelServer = isDirectExecution ? null : createMeetingServer({ https: fal
 export default vercelServer?.httpServer;
 
 if (isDirectExecution) {
-  const port = Number(process.env.PORT ?? 3001);
+  const port = loadConfig().port;
   const { httpServer, httpsServer } = createMeetingServer();
   httpServer.listen(port, () => {
     console.log(`Loomis signaling server listening on ${httpsServer ? 'https' : 'http'}://localhost:${port}`);

@@ -28,7 +28,9 @@ function startShare(socket, streamId) {
 }
 
 test('Meeting server REST + Socket.IO signaling lifecycle', async (t) => {
-  const server = createMeetingServer({ clientOrigin: '*' });
+  // Disable optional provider auth so this integration test is deterministic
+  // when a developer has a real GOOGLE_CLIENT_ID in server/.env.
+  const server = createMeetingServer({ clientOrigin: '*', googleClientId: '' });
   await new Promise((resolve) => server.httpServer.listen(0, '127.0.0.1', resolve));
   const address = server.httpServer.address();
   const baseUrl = `http://127.0.0.1:${address.port}`;
