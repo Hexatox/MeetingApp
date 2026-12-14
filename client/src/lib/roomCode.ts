@@ -36,5 +36,8 @@ export function normalizeRoomCode(input: string): string {
 }
 
 export function buildMeetingUrl(code: string): string {
-  return `${window.location.origin}/room/${code}`;
+  const basePath = import.meta.env.BASE_URL.endsWith('/')
+    ? import.meta.env.BASE_URL.slice(0, -1)
+    : import.meta.env.BASE_URL;
+  return `${window.location.origin}${basePath}/room/${encodeURIComponent(code)}`;
 }
